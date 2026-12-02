@@ -1,9 +1,31 @@
 import fs from "node:fs"
+import { createHash } from "node:crypto"
 
 const script = fs.readFileSync(new URL("../js/script.js", import.meta.url), "utf8")
 const index = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8")
 const tiffWorker = fs.readFileSync(new URL("../assets/vendor/tiff-worker.js", import.meta.url), "utf8")
 const utif = fs.readFileSync(new URL("../assets/vendor/utif.js", import.meta.url), "utf8")
+
+// The MediaPipe resolver selects these two assets if browser WASM SIMD support
+// is absent. Keep the pair pinned to its original npm package integrity.
+const noSimdAssets = {
+  'vision_wasm_nosimd_internal.js': '3019218e99d08d95cf9710245e6785aeb68520cd703793e67ff1c583920d6345',
+  'vision_wasm_nosimd_internal.wasm': '850d2d7b318c017e71c11b712947df65088e966de3453b9cdf263556d8ae47a6',
+}
+for (const [file, hash] of Object.entries(noSimdAssets)) {
+  const bytes = fs.readFileSync(new URL(`../js/vendor/mediapipe/wasm/${file}`, import.meta.url))
+  if (createHash('sha256').update(bytes).digest('hex') !== hash) {
+    throw new Error(`MediaPipe non-SIMD asset missing or changed: ${file}`)
+  }
+}
+const mediaPipeBundle = fs.readFileSync(new URL('../js/vendor/mediapipe/vision_bundle.mjs', import.meta.url), 'utf8')
+if (!mediaPipeBundle.includes('"_nosimd"') || !mediaPipeBundle.includes('wasmBinaryPath')) {
+  throw new Error('Missing MediaPipe feature-detected non-SIMD fallback selector')
+}
+const mediaPipeLicense = fs.readFileSync(new URL('../js/vendor/mediapipe/LICENSE-APACHE-2.0.txt', import.meta.url), 'utf8')
+if (!mediaPipeLicense.includes('Apache License') || !mediaPipeLicense.includes('TERMS AND CONDITIONS')) {
+  throw new Error('Missing MediaPipe Apache 2.0 license notice')
+}
 
 function requireText(text, label) {
   if (!script.includes(text)) throw new Error("Missing runtime contract: " + label)
